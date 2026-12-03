@@ -1,0 +1,25 @@
+{
+  "name": "netease-listen-together",
+  "version": "1.0.0",
+  "description": "轻量级网易云音乐「多人一起听」本地 Web 遥控与电脑同步播放台（零构建、开箱即用）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "netease-cloud-music",
+    "listen-together",
+    "music-party",
+    "web-player",
+    "nodejs"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@neteasecloudmusicapienhanced/api": "^4.41.1",
+    "@yxim/nim-web-sdk": "^9.21.19",
+    "express": "^5.3.0"
+  }
+}

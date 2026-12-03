@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Personal NetEase Cloud Music login cookie (NEVER commit!)
+.cookie.txt
+
+# Environment & logs
+.env
+.env.*
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
