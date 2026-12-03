@@ -42,8 +42,8 @@
 1. 检查本机是否已安装 Node.js >= 18（若未安装或版本过低，请先提示我或协助安装）。
 2. 将仓库克隆到一个合适的本地目录并进入目录，执行 `npm install` 安装依赖。
 3. 保持默认仅监听 `127.0.0.1`（避免暴露本地 Cookie），若 3456 端口被占用则顺延至 3457 等空闲端口。
-4. 启动服务（Windows 可直接运行 `launch.ps1` / `启动一起听.bat`，macOS/Linux 运行 `npm start`），并在启动成功后帮我打开浏览器访问对应地址，方便我扫码登录使用。
-5. （可选）如果我是 Windows 系统，询问我是否需要在桌面创建一个指向 `启动一起听.bat` 的快捷方式。
+4. 启动服务（Windows 可直接运行 `launch.ps1` / `START.bat`，macOS/Linux 运行 `npm start`），并在启动成功后帮我打开浏览器访问对应地址，方便我扫码登录使用。
+5. （可选）如果我是 Windows 系统，询问我是否需要在桌面创建一个指向 `START.bat` 的快捷方式。
 ```
 
 ### 手动安装
@@ -62,7 +62,7 @@ npm install
 
 ### 2. 启动服务
 
-- **Windows 一键启动**：直接双击项目根目录的 `启动一起听.bat`。
+- **Windows 一键启动**：直接双击项目根目录的 `START.bat`。
 - **macOS / Linux / 命令行启动**：
   ```bash
   npm start
@@ -98,7 +98,7 @@ npm install
 ├── docs/
 │   └── preview.png            # 界面预览截图
 ├── launch.ps1                 # Windows 智能启动脚本（端口探测 / 自动开浏览器 / 一键停服）
-├── 启动一起听.bat              # Windows 双击启动入口
+├── START.bat              # Windows 双击启动入口
 ├── package.json
 ├── LICENSE
 └── README.md
