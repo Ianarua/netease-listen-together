@@ -40,6 +40,15 @@ async function callMulti(endpoint, data = {}) {
   return request(endpoint, data, createOption({ cookie: cachedCookie }, 'eapi'));
 }
 
+async function getCheckToken() {
+  try {
+    const r = await callApi(api.register_checktoken_v3, {});
+    return String(r.body?.token || r.body?.data?.token || '');
+  } catch (e) {
+    return '';
+  }
+}
+
 function extractErrMsg(errOrBody, fallback = '操作失败') {
   if (!errOrBody) return fallback;
   const body = errOrBody.body || errOrBody;
@@ -169,6 +178,7 @@ module.exports = {
   requireAuth,
   callApi,
   callMulti,
+  getCheckToken,
   extractErrMsg,
   isMultiOpOk,
   isRoomExpiredError,

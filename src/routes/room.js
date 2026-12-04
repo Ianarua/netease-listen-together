@@ -5,6 +5,7 @@ const {
   requireAuth,
   callApi,
   callMulti,
+  getCheckToken,
   extractErrMsg,
   isMultiOpOk,
   isRoomExpiredError,
@@ -161,12 +162,13 @@ router.post('/add-song', requireAuth, async (req, res) => {
 
     if (roomType === 'MULTI_MATCH_SONG' || multiSnap) {
       try {
+        const checkToken = await getCheckToken();
         const addRes = await callMulti('/api/listen/together/multi/match/song/operate', {
           roomId,
           songId: String(songId),
           bizId: '0',
           operate: 1,
-          checkToken: '',
+          checkToken,
         });
         const ok = isMultiOpOk(addRes.body);
         return res.json({
@@ -242,12 +244,13 @@ router.post('/multi-operate', requireAuth, async (req, res) => {
   if (!roomId || !songId || !operate) return res.status(400).json({ error: '缺少参数' });
 
   try {
+    const checkToken = await getCheckToken();
     const r = await callMulti('/api/listen/together/multi/match/song/operate', {
       roomId,
       songId: String(songId),
       bizId: String(bizId || '0'),
       operate: Number(operate),
-      checkToken: '',
+      checkToken,
     });
     const ok = isMultiOpOk(r.body);
     res.json({ ok, message: ok ? '操作成功' : extractErrMsg(r.body, '操作失败'), res: r.body });
@@ -305,15 +308,23 @@ router.post('/join', requireAuth, async (req, res) => {
   }
 
   try {
+    const checkToken = await getCheckToken();
     const r = await callMulti('/api/listen/together/multi/match/ack', {
       roomId: String(roomId).trim(),
       inviterUid: String(inviterUid).trim(),
       agree: true,
-      checkToken: '',
+      checkToken,
     });
-    res.json({ ok: r.body?.code === 200, roomId, inviterUid, res: r.body });
+    const ok = r.body?.code === 200 && r.body?.data?.success !== false;
+    res.json({
+      ok,
+      message: ok ? '加入成功' : extractErrMsg(r.body, '加入房间失败'),
+      roomId,
+      inviterUid,
+      res: r.body,
+    });
   } catch (e) {
-    res.status(500).json({ error: e.message, detail: e.body || null });
+    res.json({ ok: false, error: extractErrMsg(e, '加入房间失败'), message: extractErrMsg(e, '加入房间失败'), detail: e.body || null });
   }
 });
 

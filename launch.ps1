@@ -66,7 +66,7 @@ Write-Host "  关闭提示: 直接关闭此窗口即可停止服务" -Foreground
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host ""
 
-Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -Command `"Start-Sleep -Seconds 2; Start-Process '$url'`""
+Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -Command `"for (`$i=0; `$i -lt 50; `$i++) { Start-Sleep -Milliseconds 300; try { `$r = Invoke-RestMethod -Uri '$url/api/health' -TimeoutSec 1; if (`$r.ok) { Start-Process '$url'; break } } catch {} }`""
 
 $env:PORT = "$freePort"
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
