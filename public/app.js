@@ -18,6 +18,7 @@ let lastMembersKey = '';
 let pcPlayEnabled = false;
 let loadedSongKey = '';
 let loadingSongKey = '';
+let loadingStartedAt = 0;
 let finishedSongKey = '';
 let syncReqSeq = 0;
 let loadReqSeq = 0;
@@ -353,7 +354,7 @@ async function manualSyncPlayback() {
   }
 }
 
-async function refreshRoom() {
+async function refreshRoom(skipSync = false) {
   const data = await fetch('/api/room/status').then(r => r.json());
   setLog(data);
   const dot = document.getElementById('roomDot');
@@ -368,7 +369,7 @@ async function refreshRoom() {
 
   if (currentIsMulti && currentRoomId) {
     refreshChat();
-    syncPlayback(false);
+    if (!skipSync) syncPlayback(false);
     connectRoomSse(currentRoomId, currentChatRoomId);
     setupRoomTimers();
   } else {
@@ -597,19 +598,26 @@ function toggleMute() {
 
   function scheduleSwitchSync(delayMs = 400) {
     clearTimeout(switchSyncTimer);
-    if (switchSyncRetries >= 25) return;
     switchSyncRetries++;
-    switchSyncTimer = setTimeout(() => syncPlayback(false), delayMs);
+    const nextDelay = switchSyncRetries > 15 ? 2000 : delayMs;
+    switchSyncTimer = setTimeout(() => {
+      switchSyncTimer = null;
+      syncPlayback(false);
+    }, nextDelay);
   }
   window._scheduleSwitchSync = scheduleSwitchSync;
 
   const audio = document.getElementById('pcAudio');
   audio.addEventListener('ended', () => {
     if (!pcPlayEnabled) return;
+    console.log('[player] ended:', loadedSongKey);
     finishedSongKey = loadedSongKey;
     loadingSongKey = '';
+    loadingStartedAt = 0;
     switchSyncRetries = 0;
     loadReqSeq++;
+    audio.onloadedmetadata = null;
+    audio.oncanplay = null;
     audio.pause();
     // Wait cleanly for server to advance to the next song (no local early-jump)
     scheduleSwitchSync(250);
@@ -617,20 +625,53 @@ function toggleMute() {
 
   audio.addEventListener('error', () => {
     if (!pcPlayEnabled) return;
+    console.warn('[player] error:', audio.error?.code, loadingSongKey || loadedSongKey);
     const badId = (loadingSongKey || loadedSongKey).split(':')[0] || '';
     if (badId) songUrlCache.delete(badId);
     loadedSongKey = '';
     loadingSongKey = '';
+    loadingStartedAt = 0;
     loadReqSeq++;
     scheduleSwitchSync(1000);
   });
 
+  let watchdogTicks = 0;
   progressTimer = setInterval(() => {
-    if (pcPlayEnabled && !audio.paused && lastSyncDurationMs > 0) {
+    if (!pcPlayEnabled) return;
+    if (!audio.paused && lastSyncDurationMs > 0) {
       const durSec = audio.duration && isFinite(audio.duration) ? audio.duration : lastSyncDurationMs / 1000;
       document.getElementById('pCur').textContent = fmtTime(audio.currentTime);
       document.getElementById('pDur').textContent = fmtTime(durSec);
       document.getElementById('pFill').style.width = Math.min(100, (audio.currentTime / durSec) * 100).toFixed(1) + '%';
+    }
+
+    // Self-healing playback watchdog (runs every 1s)
+    watchdogTicks++;
+    if (watchdogTicks % 4 !== 0) return;
+
+    // 1. Stuck in ended state (or paused right at track end without ended event)
+    const nearEndPaused = audio.paused && isFinite(audio.duration) && audio.duration > 5 && audio.currentTime >= audio.duration - 0.25;
+    if ((audio.ended || nearEndPaused) && !switchSyncTimer && !loadingSongKey) {
+      if (!finishedSongKey && loadedSongKey) finishedSongKey = loadedSongKey;
+      scheduleSwitchSync(300);
+      return;
+    }
+
+    // 2. Stuck loading for >6s -> clear cache & retry
+    if (loadingSongKey && Date.now() - loadingStartedAt > 6000) {
+      console.warn('[player] watchdog: load timeout for', loadingSongKey);
+      const badId = loadingSongKey.split(':')[0] || '';
+      if (badId) songUrlCache.delete(badId);
+      loadingSongKey = '';
+      loadingStartedAt = 0;
+      loadedSongKey = '';
+      syncPlayback(false);
+      return;
+    }
+
+    // 3. Loaded & buffered, not ended, yet stuck paused -> resume automatically
+    if (audio.paused && !audio.ended && !nearEndPaused && !loadingSongKey && loadedSongKey && !finishedSongKey && audio.readyState >= 2) {
+      audio.play().catch(err => console.warn('[player] watchdog play failed:', err?.name || err));
     }
   }, 250);
 })();
@@ -700,7 +741,7 @@ function connectRoomSse(roomId, chatRoomId) {
         if (msg.hasChat) refreshChat();
         if (msg.hasRoomChange) {
           syncPlayback(false);
-          refreshRoom();
+          refreshRoom(true);
         }
       }, 220);
     } catch (e) {}
@@ -883,9 +924,9 @@ async function syncPlayback(forceSeek = false) {
       }
     }
 
-    // If room version/song changed, also refresh the right queue list
+    // If room version/song changed, refresh the right queue list (skipSync=true to avoid double-sync loop)
     if (lastSyncVersion !== -1 && data.version !== lastSyncVersion) {
-      refreshRoom();
+      refreshRoom(true);
     }
     lastSyncVersion = data.version;
 
@@ -907,10 +948,10 @@ async function syncPlayback(forceSeek = false) {
       clearTimeout(switchSyncTimer);
     }
 
-    // If we are already loading this exact song, let the in-flight load finish untouched!
-    if (loadingSongKey === songKey) return;
+    // If we are already loading this exact song (within 8s and not manual forceSeek), let it finish untouched!
+    if (!forceSeek && loadingSongKey === songKey && Date.now() - loadingStartedAt < 8000) return;
 
-    if (loadedSongKey !== songKey || !audio.src || audio.error) {
+    if (loadedSongKey !== songKey || !audio.src || audio.error || (loadingSongKey === songKey && forceSeek)) {
       // Don't start a song that is already within the last 2s of ending
       if (durSec > 5 && targetSec >= durSec - 2.0) {
         if (window._scheduleSwitchSync) window._scheduleSwitchSync(1200);
@@ -918,25 +959,55 @@ async function syncPlayback(forceSeek = false) {
       }
       const myLoadSeq = ++loadReqSeq;
       loadingSongKey = songKey;
-      const url = await getSongUrlCached(data.songId);
+      loadingStartedAt = Date.now();
+      let url = '';
+      try {
+        url = await getSongUrlCached(data.songId);
+      } catch (e) {
+        if (myLoadSeq === loadReqSeq) {
+          loadingSongKey = '';
+          loadingStartedAt = 0;
+        }
+        if (window._scheduleSwitchSync) window._scheduleSwitchSync(1000);
+        return;
+      }
       if (myLoadSeq !== loadReqSeq || loadingSongKey !== songKey) return;
       if (!url) {
         loadingSongKey = '';
+        loadingStartedAt = 0;
         showToast('该歌曲暂无可播音源（可能需要 VIP 或无版权）', true);
         return;
       }
       audio.pause();
       loadedSongKey = songKey;
-      audio.onloadedmetadata = () => {
-        if (myLoadSeq !== loadReqSeq) return;
-        loadingSongKey = '';
+      let seekDone = false;
+      let playDone = false;
+      const doSeek = () => {
+        if (seekDone || myLoadSeq !== loadReqSeq) return;
+        seekDone = true;
         const compensatedSec = targetSec + (Date.now() - fetchedAt) / 1000;
         const minSeekSec = forceSeek ? 0.5 : 2.0;
         if (isFinite(audio.duration) && compensatedSec > minSeekSec && compensatedSec < audio.duration - 1.5) {
           audio.currentTime = compensatedSec;
         }
-        if (pcPlayEnabled) audio.play().catch(() => {});
       };
+      const doPlay = () => {
+        if (playDone || myLoadSeq !== loadReqSeq) return;
+        playDone = true;
+        loadingSongKey = '';
+        loadingStartedAt = 0;
+        audio.onloadedmetadata = null;
+        audio.oncanplay = null;
+        doSeek();
+        if (pcPlayEnabled) {
+          audio.play().catch(err => {
+            console.warn('[player] play() rejected:', err?.name || err);
+            playDone = false;
+          });
+        }
+      };
+      audio.onloadedmetadata = doSeek;
+      audio.oncanplay = doPlay;
       audio.src = url;
       audio.load();
     } else {

@@ -20,7 +20,7 @@ $freePort = $null
 for ($p = 3456; $p -le 3465; $p++) {
   if (Test-PortInUse $p) {
     try {
-      $h = Invoke-RestMethod -Uri "http://127.0.0.1:$p/api/health" -TimeoutSec 2
+      $h = Invoke-RestMethod -Uri "http://127.0.0.1:$p/api/health" -TimeoutSec 1
       if ($h.app -eq 'netease-listen-together') {
         $runningPort = $p
         $runningPid = $h.pid
@@ -29,6 +29,7 @@ for ($p = 3456; $p -le 3465; $p++) {
     } catch {}
   } elseif (-not $freePort) {
     $freePort = $p
+    if ($p -eq 3456) { break }
   }
 }
 
@@ -55,20 +56,11 @@ if (-not $freePort) {
   exit 1
 }
 
-$url = "http://127.0.0.1:$freePort"
-Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  网易云一起听 · Web 点歌台 正在启动..." -ForegroundColor Green
+Write-Host "正在启动网易云一起听服务..." -ForegroundColor Cyan
 if ($freePort -ne 3456) {
-  Write-Host "  提示: 3456 端口被其他程序占用，已自动顺延至 $freePort" -ForegroundColor Yellow
+  Write-Host "提示: 3456 端口被其他程序占用，已自动顺延至 $freePort" -ForegroundColor Yellow
 }
-Write-Host "  访问地址: $url" -ForegroundColor Cyan
-Write-Host "  关闭提示: 直接关闭此窗口即可停止服务" -ForegroundColor Gray
-Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host ""
 
-Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile -Command `"for (`$i=0; `$i -lt 50; `$i++) { Start-Sleep -Milliseconds 300; try { `$r = Invoke-RestMethod -Uri '$url/api/health' -TimeoutSec 1; if (`$r.ok) { Start-Process '$url'; break } } catch {} }`""
-
-$env:PORT = "$freePort"
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if (-not $nodeCmd) {
   Write-Host "错误: 未检测到 Node.js，请先安装 Node.js 18+ (https://nodejs.org/) 并确保已加入 PATH。" -ForegroundColor Red
@@ -79,6 +71,9 @@ if (-not (Test-Path "$PSScriptRoot\node_modules")) {
   Write-Host "首次运行，正在自动安装依赖 (npm install)..." -ForegroundColor Yellow
   npm install
 }
+
+$env:PORT = "$freePort"
+$env:OPEN_BROWSER = "1"
 & $nodeCmd.Source "server.js"
 
 Write-Host ""

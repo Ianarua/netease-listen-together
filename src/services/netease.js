@@ -1,8 +1,18 @@
 const fs = require('fs');
 const path = require('path');
-const api = require('@neteasecloudmusicapienhanced/api');
 const request = require('@neteasecloudmusicapienhanced/api/util/request');
 const createOption = require('@neteasecloudmusicapienhanced/api/util/option');
+
+let _api = null;
+function getApi() {
+  if (!_api) _api = require('@neteasecloudmusicapienhanced/api');
+  return _api;
+}
+const api = new Proxy({}, {
+  get(_, prop) {
+    return getApi()[prop];
+  },
+});
 
 const COOKIE_FILE = path.join(__dirname, '..', '..', '.cookie.txt');
 

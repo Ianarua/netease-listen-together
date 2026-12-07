@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+const { spawn } = require('child_process');
 
 const authRoutes = require('./src/routes/auth');
 const musicRoutes = require('./src/routes/music');
@@ -23,5 +24,18 @@ app.use('/api', musicRoutes);
 app.use('/api', chatRoutes);
 
 app.listen(PORT, HOST, () => {
-  console.log(`NetEase Listen-Together Web Controller running at http://${HOST}:${PORT}`);
+  const url = `http://${HOST}:${PORT}`;
+  console.log('==================================================');
+  console.log(`  服务已就绪: ${url}`);
+  console.log('  关闭此窗口即可停止服务');
+  console.log('==================================================');
+  if (process.env.OPEN_BROWSER === '1') {
+    if (process.platform === 'win32') {
+      spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    }
+  }
 });
