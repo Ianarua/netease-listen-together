@@ -1,5 +1,13 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+
+// @neteasecloudmusicapienhanced/api/util/request.js reads os.tmpdir()/anonymous_token synchronously on require
+const anonTokenPath = path.resolve(os.tmpdir(), 'anonymous_token');
+if (!fs.existsSync(anonTokenPath)) {
+  fs.writeFileSync(anonTokenPath, '', 'utf8');
+}
+
 const request = require('@neteasecloudmusicapienhanced/api/util/request');
 const createOption = require('@neteasecloudmusicapienhanced/api/util/option');
 
